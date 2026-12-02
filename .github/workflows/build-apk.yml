@@ -88,7 +88,7 @@ jobs:
       - name: Build Release APK
         run: ./gradlew :app:assembleRelease
 
-      - name: Sign Release APK (if signing secrets are configured)
+      - name: Sign Release APK (custom secrets or debug-key preview fallback)
         env:
           SIGNING_KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
           SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
@@ -96,12 +96,13 @@ jobs:
           SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
         run: |
           set -euo pipefail
+          BUILD_TOOLS_DIR=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
+          "$BUILD_TOOLS_DIR/zipalign" -p -f 4 \
+            app/build/outputs/apk/release/app-release-unsigned.apk \
+            app/build/outputs/apk/release/app-release-aligned.apk
+
           if [ -n "${SIGNING_KEYSTORE_BASE64:-}" ] && [ -n "${SIGNING_STORE_PASSWORD:-}" ] && [ -n "${SIGNING_KEY_ALIAS:-}" ] && [ -n "${SIGNING_KEY_PASSWORD:-}" ]; then
-            BUILD_TOOLS_DIR=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
             echo "$SIGNING_KEYSTORE_BASE64" | base64 --decode > release.keystore
-            "$BUILD_TOOLS_DIR/zipalign" -p -f 4 \
-              app/build/outputs/apk/release/app-release-unsigned.apk \
-              app/build/outputs/apk/release/app-release-aligned.apk
             "$BUILD_TOOLS_DIR/apksigner" sign \
               --ks release.keystore \
               --ks-pass "env:SIGNING_STORE_PASSWORD" \
@@ -110,10 +111,19 @@ jobs:
               --out app/build/outputs/apk/release/DeskWell-release-signed.apk \
               app/build/outputs/apk/release/app-release-aligned.apk
             "$BUILD_TOOLS_DIR/apksigner" verify app/build/outputs/apk/release/DeskWell-release-signed.apk
-            rm -f release.keystore app/build/outputs/apk/release/app-release-aligned.apk
+            rm -f release.keystore
           else
-            echo "Signing secrets not configured; skipping release APK signing."
+            echo "Signing release preview APK with debug.keystore (no custom signing secrets configured)."
+            "$BUILD_TOOLS_DIR/apksigner" sign \
+              --ks debug.keystore \
+              --ks-pass "pass:android" \
+              --ks-key-alias "androiddebugkey" \
+              --key-pass "pass:android" \
+              --out app/build/outputs/apk/release/DeskWell-release-preview.apk \
+              app/build/outputs/apk/release/app-release-aligned.apk
+            "$BUILD_TOOLS_DIR/apksigner" verify app/build/outputs/apk/release/DeskWell-release-preview.apk
           fi
+          rm -f app/build/outputs/apk/release/app-release-aligned.apk
 
       - name: Upload Debug APK artifact
         uses: actions/upload-artifact@v4

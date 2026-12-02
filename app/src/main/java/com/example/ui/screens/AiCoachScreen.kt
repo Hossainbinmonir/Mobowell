@@ -73,6 +73,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
@@ -97,7 +98,7 @@ import java.io.File
 private enum class AiCoachTab(val label: String) {
     COACH("Coach"),
     CHAT("Chat"),
-    POSTURE("Posture Check"),
+    POSTURE("Posture"),
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -143,26 +144,36 @@ fun AiCoachScreen(
                     shape = SegmentedButtonDefaults.itemShape(index = idx, count = AiCoachTab.entries.size),
                     modifier = Modifier.testTag("ai_tab_${tab.name.lowercase()}"),
                 ) {
-                    Text(tab.label, maxLines = 1)
+                    Text(
+                        text = tab.label,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
         }
 
-        Row(
+        FlowRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Text("Response language:", style = MaterialTheme.typography.labelMedium, color = colors.fgMuted)
+            Text(
+                text = "Response language:",
+                style = MaterialTheme.typography.labelMedium,
+                color = colors.fgMuted,
+                modifier = Modifier.align(Alignment.CenterVertically),
+            )
             FilterChip(
                 selected = aiLang == Language.BN,
                 onClick = { aiLang = Language.BN },
-                label = { Text("বাংলা (Bangla)") },
+                label = { Text("বাংলা (Bangla)", maxLines = 1, softWrap = false) },
                 modifier = Modifier.testTag("ai_lang_bn"),
             )
             FilterChip(
                 selected = aiLang == Language.EN,
                 onClick = { aiLang = Language.EN },
-                label = { Text("English") },
+                label = { Text("English", maxLines = 1, softWrap = false) },
                 modifier = Modifier.testTag("ai_lang_en"),
             )
         }

@@ -40,8 +40,25 @@ app/src/test/
 
 ## Build & Test
 
-- Compile APK: `gradle :app:assembleDebug`
-- Run unit tests: `gradle :app:testDebugUnitTest`
+### Build APK automatically on GitHub
+
+1. Push this repository to GitHub (the workflows in `.github/workflows/` are included automatically).
+2. Open the **Actions** tab → **Build Android APK** (triggers automatically on every push to `main`/`master` or manually via **Run workflow**).
+3. Download **`DeskWell-debug-apk`** from the workflow run artifacts to get an installable `app-debug.apk`.
+4. To publish a GitHub Release with attached APKs, push a version tag (e.g. `git tag v0.1.0 && git push origin v0.1.0`) or run the **Release Android APK** workflow manually.
+
+**Optional signed Release APK on GitHub:** Add these repository secrets under **Settings → Secrets and variables → Actions** to automatically sign the release APK (`DeskWell-release-signed.apk`):
+- `SIGNING_KEYSTORE_BASE64` (base64-encoded `.jks`/`.keystore` file)
+- `SIGNING_STORE_PASSWORD`
+- `SIGNING_KEY_ALIAS`
+- `SIGNING_KEY_PASSWORD`
+
+### Build locally
+
+- Debug APK (Linux/macOS): `./gradlew :app:assembleDebug`
+- Debug APK (Windows): `gradlew.bat :app:assembleDebug`
+- Release APK: `./gradlew :app:assembleRelease`
+- Run unit tests: `./gradlew :app:testDebugUnitTest`
 
 ## Limitations & Omissions vs Desktop/Extension
 

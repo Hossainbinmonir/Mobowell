@@ -24,6 +24,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Delete
@@ -33,6 +34,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
@@ -55,6 +57,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -92,6 +95,7 @@ import com.example.ui.components.ToggleRow
 import com.example.ui.components.categoryIcon
 import com.example.ui.theme.LocalDeskWellColors
 import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
 fun scheduleSummary(r: Reminder): String {
     val s = r.schedule
@@ -119,6 +123,7 @@ fun RemindersScreen(
     onDuplicateReminder: (Reminder) -> Unit,
     onDeleteReminder: (String) -> Unit,
     onPreviewPack: (VoicePackId, Category, Language, Float) -> Unit,
+    onGenerateAiScripts: (suspend (Category, Language) -> Result<List<String>>)? = null,
 ) {
     val colors = LocalDeskWellColors.current
     var editorState by remember { mutableStateOf<Pair<Reminder, Boolean>?>(null) }
@@ -177,6 +182,7 @@ fun RemindersScreen(
                 editorState = null
             },
             onPreviewPack = onPreviewPack,
+            onGenerateAiScripts = onGenerateAiScripts,
         )
     }
 }
@@ -337,13 +343,17 @@ fun ReminderEditorSheet(
     onDismiss: () -> Unit,
     onSave: (Reminder) -> Unit,
     onPreviewPack: (VoicePackId, Category, Language, Float) -> Unit,
+    onGenerateAiScripts: (suspend (Category, Language) -> Result<List<String>>)? = null,
 ) {
     val colors = LocalDeskWellColors.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = rememberCoroutineScope()
     var r by remember(initial.id) { mutableStateOf(initial) }
     var error by remember { mutableStateOf<String?>(null) }
     var snoozeText by remember(initial.id) { mutableStateOf(initial.snoozeOptions.joinToString(", ")) }
     var intervalText by remember(initial.id) { mutableStateOf(initial.schedule.intervalMinutes.toString()) }
+    var aiLoading by remember { mutableStateOf(false) }
+    var aiError by remember { mutableStateOf<String?>(null) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -710,14 +720,54 @@ fun ReminderEditorSheet(
                         }
                     }
                 }
-                OutlinedButton(
-                    onClick = { r = r.copy(messages = r.messages + "") },
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.minimumInteractiveComponentSize(),
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Add message")
+                    OutlinedButton(
+                        onClick = { r = r.copy(messages = r.messages + "") },
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.minimumInteractiveComponentSize(),
+                    ) {
+                        Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Add message")
+                    }
+                    if (onGenerateAiScripts != null) {
+                        OutlinedButton(
+                            onClick = {
+                                aiLoading = true
+                                aiError = null
+                                scope.launch {
+                                    val res = onGenerateAiScripts(r.category, r.language)
+                                    aiLoading = false
+                                    res.onSuccess { scripts ->
+                                        val merged = (r.messages.filter { it.isNotBlank() } + scripts).distinct()
+                                        r = r.copy(messages = merged, randomMessage = merged.size > 1)
+                                    }.onFailure { err ->
+                                        aiError = err.localizedMessage ?: "Failed to generate AI messages."
+                                    }
+                                }
+                            },
+                            enabled = !aiLoading,
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.minimumInteractiveComponentSize().testTag("editor_ai_suggest_messages"),
+                        ) {
+                            if (aiLoading) {
+                                CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Writing…")
+                            } else {
+                                Icon(Icons.Outlined.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp), tint = colors.accent)
+                                Spacer(Modifier.width(6.dp))
+                                Text("AI Suggest")
+                            }
+                        }
+                    }
+                }
+                aiError?.let { msg ->
+                    Spacer(Modifier.height(6.dp))
+                    Text(msg, style = MaterialTheme.typography.bodySmall, color = colors.danger)
                 }
                 if (r.messages.size > 1) {
                     ToggleRow(

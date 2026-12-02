@@ -3,6 +3,12 @@ package com.example.data
 import android.content.Context
 import android.net.Uri
 import android.util.Base64
+import com.example.domain.AiChatMessage
+import com.example.domain.AiCoachInsightHeadline
+import com.example.domain.AiCoachSuggestion
+import com.example.domain.AiPostureReport
+import com.example.domain.AiSuggestionActionKind
+import com.example.domain.AiSuggestionStatus
 import com.example.domain.AudioLimits
 import com.example.domain.BackupAudioItem
 import com.example.domain.BackupHistory
@@ -77,6 +83,23 @@ class DeskWellRepository(
 
     fun observeFocusSince(sinceIso: String): Flow<List<FocusSession>> =
         dao.observeFocusSince(sinceIso).map { rows -> rows.mapNotNull { it.toDomain() } }
+
+    val aiChatMessagesFlow: Flow<List<AiChatMessage>> = dao.observeAiChatMessages().map { rows ->
+        rows.map { it.toDomain() }
+    }
+
+    val aiCoachSuggestionsFlow: Flow<List<AiCoachSuggestion>> = dao.observeAiCoachSuggestions().map { rows ->
+        rows.map { it.toDomain() }
+    }
+
+    val aiPostureReportsFlow: Flow<List<AiPostureReport>> = dao.observeAiPostureReports().map { rows ->
+        rows.map { it.toDomain() }
+    }
+
+    val aiInsightHeadlineFlow: Flow<AiCoachInsightHeadline?> = dao.observeConfig(KEY_AI_HEADLINE).map { raw ->
+        raw?.let { runCatching { deskWellJson.decodeFromString(AiHeadlineCache.serializer(), it) }.getOrNull() }
+            ?.let { AiCoachInsightHeadline(it.headline, it.body, it.updatedAt) }
+    }
 
     suspend fun seedDefaultsIfNeeded() {
         if (dao.getConfig(KEY_SETTINGS) != null) return
@@ -419,11 +442,126 @@ class DeskWellRepository(
         else -> "bin"
     }
 
+    suspend fun saveAiChatMessage(message: AiChatMessage) {
+        dao.upsertAiChatMessage(message.toEntity())
+    }
+
+    suspend fun clearAiChat() {
+        dao.clearAiChatMessages()
+    }
+
+    suspend fun saveAiInsightHeadline(headline: AiCoachInsightHeadline) {
+        val json = deskWellJson.encodeToString(
+            AiHeadlineCache.serializer(),
+            AiHeadlineCache(headline.headline, headline.body, headline.updatedAt),
+        )
+        dao.putConfig(AppConfigEntity(KEY_AI_HEADLINE, json))
+    }
+
+    suspend fun replacePendingAiSuggestions(suggestions: List<AiCoachSuggestion>) {
+        dao.clearPendingAiSuggestions()
+        if (suggestions.isNotEmpty()) {
+            dao.upsertAiCoachSuggestions(suggestions.map { it.toEntity() })
+        }
+    }
+
+    suspend fun dismissAiSuggestion(id: String) {
+        dao.updateAiSuggestionStatus(id, AiSuggestionStatus.DISMISSED.wire)
+    }
+
+    suspend fun applyAiSuggestion(suggestion: AiCoachSuggestion): String {
+        val now = nowIso()
+        val message = when (suggestion.actionKind) {
+            AiSuggestionActionKind.ADJUST_INTERVAL -> {
+                val mins = suggestion.proposedIntervalMinutes?.coerceIn(5, 240)
+                val target = suggestion.targetReminderId?.let { id -> listReminders().firstOrNull { it.id == id } }
+                    ?: suggestion.targetCategory?.let { cat -> listReminders().firstOrNull { it.category == cat } }
+                if (target != null && mins != null) {
+                    saveReminder(
+                        target.copy(
+                            enabled = true,
+                            schedule = target.schedule.copy(intervalMinutes = mins),
+                            updatedAt = now,
+                            revision = target.revision + 1,
+                        ),
+                    )
+                    "Updated ${target.name} to every $mins min"
+                } else {
+                    "Marked suggestion applied"
+                }
+            }
+            AiSuggestionActionKind.ADJUST_WATER_GOAL -> {
+                val goal = suggestion.proposedWaterGoalMl?.coerceIn(500, 6000)
+                if (goal != null) {
+                    val s = getSettings()
+                    saveSettings(s.copy(water = s.water.copy(goalMl = goal), updatedAt = now))
+                    "Updated daily water goal to $goal ml"
+                } else {
+                    "Marked suggestion applied"
+                }
+            }
+            AiSuggestionActionKind.ENABLE_REMINDER -> {
+                val target = suggestion.targetReminderId?.let { id -> listReminders().firstOrNull { it.id == id } }
+                    ?: suggestion.targetCategory?.let { cat -> listReminders().firstOrNull { it.category == cat } }
+                if (target != null) {
+                    saveReminder(
+                        target.copy(
+                            enabled = true,
+                            updatedAt = now,
+                            revision = target.revision + 1,
+                        ),
+                    )
+                    "Enabled ${target.name}"
+                } else {
+                    "Marked suggestion applied"
+                }
+            }
+            AiSuggestionActionKind.GENERAL_TIP -> "Suggestion noted"
+        }
+        dao.updateAiSuggestionStatus(suggestion.id, AiSuggestionStatus.APPLIED.wire)
+        return message
+    }
+
+    suspend fun saveAiPostureReport(report: AiPostureReport) {
+        dao.insertAiPostureReport(report.toEntity())
+    }
+
+    suspend fun saveGeneratedVoiceClip(
+        name: String,
+        category: Category,
+        mime: String,
+        bytes: ByteArray,
+    ): VoiceAsset = withContext(Dispatchers.IO) {
+        val id = newUuid()
+        val fileName = "$id.${extForMime(mime)}"
+        File(audioDir, fileName).writeBytes(bytes)
+        val entity = VoiceAssetEntity(
+            id = id,
+            name = name.take(120).ifBlank { "Gemini Voice" },
+            category = category.name,
+            mime = mime,
+            bytes = bytes.size.toLong(),
+            durationSec = null,
+            createdAt = nowIso(),
+            fileName = fileName,
+        )
+        dao.upsertVoiceAsset(entity)
+        entity.toDomain()
+    }
+
     companion object {
         const val KEY_SETTINGS = "settings"
         const val KEY_STATE = "state"
+        const val KEY_AI_HEADLINE = "ai_headline"
     }
 }
+
+@kotlinx.serialization.Serializable
+private data class AiHeadlineCache(
+    val headline: String,
+    val body: String,
+    val updatedAt: String,
+)
 
 private fun Reminder.toEntity(): ReminderEntity = ReminderEntity(
     id = id,
@@ -523,3 +661,77 @@ private fun VoiceAssetEntity.toDomain(): VoiceAsset = VoiceAsset(
     durationSec = durationSec,
     createdAt = createdAt,
 )
+
+private fun AiChatMessage.toEntity(): AiChatMessageEntity = AiChatMessageEntity(
+    id = id,
+    role = role,
+    text = text,
+    language = language.name.lowercase(),
+    createdAt = createdAt,
+    isError = isError,
+)
+
+private fun AiChatMessageEntity.toDomain(): AiChatMessage = AiChatMessage(
+    id = id,
+    role = role,
+    text = text,
+    language = Language.entries.firstOrNull { it.name.equals(language, ignoreCase = true) } ?: Language.EN,
+    createdAt = createdAt,
+    isError = isError,
+)
+
+private fun AiCoachSuggestion.toEntity(): AiCoachSuggestionEntity = AiCoachSuggestionEntity(
+    id = id,
+    title = title,
+    summary = summary,
+    rationale = rationale,
+    actionKind = actionKind.wire,
+    targetReminderId = targetReminderId,
+    targetCategory = targetCategory?.wire,
+    proposedIntervalMinutes = proposedIntervalMinutes,
+    proposedFixedTime = proposedFixedTime,
+    proposedWaterGoalMl = proposedWaterGoalMl,
+    status = status.wire,
+    createdAt = createdAt,
+)
+
+private fun AiCoachSuggestionEntity.toDomain(): AiCoachSuggestion = AiCoachSuggestion(
+    id = id,
+    title = title,
+    summary = summary,
+    rationale = rationale,
+    actionKind = AiSuggestionActionKind.entries.firstOrNull { it.wire == actionKind }
+        ?: AiSuggestionActionKind.GENERAL_TIP,
+    targetReminderId = targetReminderId,
+    targetCategory = targetCategory?.let { wire -> Category.entries.firstOrNull { it.wire == wire } },
+    proposedIntervalMinutes = proposedIntervalMinutes,
+    proposedFixedTime = proposedFixedTime,
+    proposedWaterGoalMl = proposedWaterGoalMl,
+    status = AiSuggestionStatus.entries.firstOrNull { it.wire == status } ?: AiSuggestionStatus.PENDING,
+    createdAt = createdAt,
+)
+
+private fun AiPostureReport.toEntity(): AiPostureReportEntity = AiPostureReportEntity(
+    id = id,
+    summary = summary,
+    score = score,
+    findingsJson = deskWellJson.encodeToString(kotlinx.serialization.builtins.ListSerializer(kotlinx.serialization.serializer<String>()), findings),
+    fixesJson = deskWellJson.encodeToString(kotlinx.serialization.builtins.ListSerializer(kotlinx.serialization.serializer<String>()), fixes),
+    recommendedCategory = recommendedCategory?.wire,
+    recommendedTip = recommendedTip,
+    createdAt = createdAt,
+)
+
+private fun AiPostureReportEntity.toDomain(): AiPostureReport {
+    val listSer = kotlinx.serialization.builtins.ListSerializer(kotlinx.serialization.serializer<String>())
+    return AiPostureReport(
+        id = id,
+        summary = summary,
+        score = score,
+        findings = runCatching { deskWellJson.decodeFromString(listSer, findingsJson) }.getOrDefault(emptyList()),
+        fixes = runCatching { deskWellJson.decodeFromString(listSer, fixesJson) }.getOrDefault(emptyList()),
+        recommendedCategory = recommendedCategory?.let { wire -> Category.entries.firstOrNull { it.wire == wire } },
+        recommendedTip = recommendedTip,
+        createdAt = createdAt,
+    )
+}

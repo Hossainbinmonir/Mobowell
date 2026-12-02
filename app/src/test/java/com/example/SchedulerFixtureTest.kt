@@ -2,9 +2,11 @@ package com.example
 
 import com.example.domain.BackupPayload
 import com.example.domain.Category
+import com.example.domain.CoachAnalysisDto
 import com.example.domain.FocusKind
 import com.example.domain.FocusState
 import com.example.domain.PlanKind
+import com.example.domain.PostureAnalysisDto
 import com.example.domain.Priority
 import com.example.domain.QuietHours
 import com.example.domain.Reminder
@@ -12,6 +14,7 @@ import com.example.domain.RuntimeState
 import com.example.domain.Schedule
 import com.example.domain.ScheduleContext
 import com.example.domain.ScheduleType
+import com.example.domain.ScriptBatchDto
 import com.example.domain.Settings
 import com.example.domain.TimeWindow
 import com.example.domain.WorkProfile
@@ -291,5 +294,48 @@ class SchedulerFixtureTest {
         assertEquals("audio/mpeg", sniffAudio(byteArrayOf('I'.code.toByte(), 'D'.code.toByte(), '3'.code.toByte(), 0)))
         assertEquals("audio/ogg", sniffAudio(byteArrayOf('O'.code.toByte(), 'g'.code.toByte(), 'g'.code.toByte(), 'S'.code.toByte())))
         assertNull(sniffAudio(byteArrayOf(0, 1, 2, 3)))
+    }
+
+    @Test
+    fun `ai structured dto decoding handles Bangla and optional fields`() {
+        val coachJson = """
+            {
+              "insightHeadline": "আজকের পানি ও চোখ বিশ্রাম ভালো চলছে",
+              "insightBody": "গতকালের তুলনায় আপনি বেশি বিরতি নিয়েছেন।",
+              "suggestions": [
+                {
+                  "title": "চোখের বিরতি ২৫ মিনিট করুন",
+                  "summary": "২০ মিনিট -> ২৫ মিনিট",
+                  "rationale": "সাম্প্রতিক স্নুজ কমাতে এটি সাহায্য করবে।",
+                  "actionKind": "ADJUST_INTERVAL",
+                  "targetReminderId": "r-eyes",
+                  "targetCategory": "eyes",
+                  "proposedIntervalMinutes": 25
+                }
+              ]
+            }
+        """.trimIndent()
+        val coach = deskWellJson.decodeFromString(CoachAnalysisDto.serializer(), coachJson)
+        assertEquals(1, coach.suggestions.size)
+        assertEquals(25, coach.suggestions.first().proposedIntervalMinutes)
+        assertNull(coach.suggestions.first().proposedWaterGoalMl)
+
+        val postureJson = """
+            {
+              "postureScore": 82,
+              "summary": "Good monitor height, slight glare from side window.",
+              "findings": ["Monitor top near eye level", "Side glare visible"],
+              "fixes": ["Tilt screen slightly", "Enable 20-20-20 reminder"],
+              "recommendedCategory": "eyes"
+            }
+        """.trimIndent()
+        val posture = deskWellJson.decodeFromString(PostureAnalysisDto.serializer(), postureJson)
+        assertEquals(82, posture.postureScore)
+        assertEquals("eyes", posture.recommendedCategory)
+        assertNull(posture.recommendedTip)
+
+        val scriptsJson = """{"scripts":["এক গ্লাস পানি খেয়ে নিন।","চোখকে ২০ সেকেন্ড বিশ্রাম দিন।"]}"""
+        val batch = deskWellJson.decodeFromString(ScriptBatchDto.serializer(), scriptsJson)
+        assertEquals(2, batch.scripts.size)
     }
 }

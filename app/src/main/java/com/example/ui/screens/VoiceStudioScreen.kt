@@ -21,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ArrowDownward
 import androidx.compose.material.icons.outlined.ArrowUpward
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.PlayArrow
@@ -29,6 +30,7 @@ import androidx.compose.material.icons.outlined.Upload
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -50,8 +52,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import com.example.domain.AiMessageTone
+import com.example.domain.AiOpState
 import com.example.domain.CATEGORY_META
 import com.example.domain.Category
+import com.example.domain.GeminiTtsVoice
 import com.example.domain.Language
 import com.example.domain.MessageTemplate
 import com.example.domain.Settings
@@ -71,6 +76,8 @@ import java.util.Locale
 @Composable
 fun VoiceStudioScreen(
     uiState: DeskWellUiState,
+    scriptGenState: AiOpState<List<String>>,
+    ttsGenState: AiOpState<VoiceAsset>,
     onPreviewPack: (VoicePackId, Category, Language, Float) -> Unit,
     onPreviewSpeech: (String, Language, String?, Float, Float, Float) -> Unit,
     onPreviewAudio: (String, Float) -> Unit,
@@ -81,6 +88,8 @@ fun VoiceStudioScreen(
     onDeleteAudio: (String) -> Unit,
     onSaveTemplate: (MessageTemplate, String?) -> Unit,
     onDeleteTemplate: (String) -> Unit,
+    onGenerateAiScripts: (Category, Language, AiMessageTone, String) -> Unit,
+    onGenerateGeminiTts: (String, Language, GeminiTtsVoice, Category, String) -> Unit,
 ) {
     val colors = LocalDeskWellColors.current
     val s = uiState.settings
@@ -96,6 +105,14 @@ fun VoiceStudioScreen(
     var renameTarget by remember { mutableStateOf<VoiceAsset?>(null) }
     var renameText by remember { mutableStateOf("") }
     var deleteTarget by remember { mutableStateOf<VoiceAsset?>(null) }
+
+    var aiCat by remember { mutableStateOf(Category.WATER) }
+    var aiLang by remember { mutableStateOf(Language.BN) }
+    var aiTone by remember { mutableStateOf(AiMessageTone.GENTLE) }
+    var aiTopic by remember { mutableStateOf("") }
+    var geminiVoice by remember { mutableStateOf(GeminiTtsVoice.KORE) }
+    var geminiTtsText by remember { mutableStateOf("পানি খাওয়ার সময় হয়েছে! এক গ্লাস পানি খেয়ে নিন।") }
+    var geminiClipName by remember { mutableStateOf("") }
 
     val audioPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) onImportAudio(uri)
@@ -336,23 +353,161 @@ fun VoiceStudioScreen(
         }
 
         item {
-            DeskWellCard(title = "Cloud voices (optional)") {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Surface(shape = RoundedCornerShape(6.dp), color = colors.surface3) {
-                        Text(
-                            text = "Not configured",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = colors.fg,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                        )
-                    }
-                }
-                Spacer(Modifier.height(6.dp))
+            val isGeneratingScripts = scriptGenState is AiOpState.Loading
+            val isGeneratingTts = ttsGenState is AiOpState.Loading
+            DeskWellCard(
+                title = "Gemini AI Script & Voice (TTS)",
+                borderColor = colors.accent.copy(alpha = 0.35f),
+            ) {
                 Text(
-                    text = "DeskWell doesn't send anything to a cloud voice service. None is enabled in this build, so everything works offline.",
+                    text = "Generate personalized Bangla or English reminder messages and synthesize expressive Gemini TTS clips saved straight to My audio for offline alarm playback.",
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.fgMuted,
                 )
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    DropdownSelector(
+                        label = "Category",
+                        selectedLabel = CATEGORY_META[aiCat]?.label ?: aiCat.wire,
+                        options = Category.entries.map { it to (CATEGORY_META[it]?.label ?: it.wire) },
+                        onSelected = { aiCat = it },
+                        modifier = Modifier.weight(1f),
+                    )
+                    DropdownSelector(
+                        label = "Language",
+                        selectedLabel = aiLang.displayLabel,
+                        options = listOf(Language.BN, Language.EN, Language.DE).map { it to it.displayLabel },
+                        onSelected = { aiLang = it },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    DropdownSelector(
+                        label = "Tone",
+                        selectedLabel = aiTone.label,
+                        options = AiMessageTone.entries.map { it to it.label },
+                        onSelected = { aiTone = it },
+                        modifier = Modifier.weight(1f),
+                    )
+                    OutlinedTextField(
+                        value = aiTopic,
+                        onValueChange = { aiTopic = it.take(100) },
+                        label = { Text("Focus/hint (optional)") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+                OutlinedButton(
+                    onClick = { onGenerateAiScripts(aiCat, aiLang, aiTone, aiTopic) },
+                    enabled = !isGeneratingScripts,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.minimumInteractiveComponentSize().testTag("ai_generate_scripts_button"),
+                ) {
+                    if (isGeneratingScripts) {
+                        CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Writing scripts…")
+                    } else {
+                        Icon(Icons.Outlined.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp), tint = colors.accent)
+                        Spacer(Modifier.width(6.dp))
+                        Text("Generate 3 AI scripts")
+                    }
+                }
+
+                if (scriptGenState is AiOpState.Error) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(scriptGenState.message, style = MaterialTheme.typography.bodySmall, color = colors.danger)
+                } else if (scriptGenState is AiOpState.Success) {
+                    Spacer(Modifier.height(10.dp))
+                    scriptGenState.data.forEach { script ->
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = colors.surface2,
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+                        ) {
+                            Column(modifier = Modifier.padding(10.dp)) {
+                                Text(script, style = MaterialTheme.typography.bodySmall, color = colors.fg)
+                                Spacer(Modifier.height(6.dp))
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    TextButton(onClick = { geminiTtsText = script }) {
+                                        Text("Use for Gemini TTS")
+                                    }
+                                    TextButton(onClick = {
+                                        val nextOrder = (uiState.templates.filter { it.category == aiCat && it.language == aiLang }.maxOfOrNull { it.order } ?: 0) + 1
+                                        onSaveTemplate(
+                                            MessageTemplate(
+                                                id = newUuid(),
+                                                category = aiCat,
+                                                language = aiLang,
+                                                text = script,
+                                                order = nextOrder,
+                                                builtIn = false,
+                                            ),
+                                            "Saved to Message Library",
+                                        )
+                                    }) {
+                                        Text("Save to Library")
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(12.dp))
+                HorizontalDivider(color = colors.line)
+                Spacer(Modifier.height(12.dp))
+
+                Text("Gemini Voice Synthesizer (saves offline audio clip)", style = MaterialTheme.typography.titleSmall, color = colors.fg)
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    DropdownSelector(
+                        label = "Gemini Voice",
+                        selectedLabel = geminiVoice.label,
+                        options = GeminiTtsVoice.entries.map { it to it.label },
+                        onSelected = { geminiVoice = it },
+                        modifier = Modifier.weight(1f),
+                    )
+                    OutlinedTextField(
+                        value = geminiClipName,
+                        onValueChange = { geminiClipName = it.take(80) },
+                        label = { Text("Clip name (optional)") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = geminiTtsText,
+                    onValueChange = { geminiTtsText = it.take(400) },
+                    label = { Text("Spoken reminder text (Bangla or English)") },
+                    maxLines = 3,
+                    modifier = Modifier.fillMaxWidth().testTag("gemini_tts_input"),
+                )
+                Spacer(Modifier.height(10.dp))
+                Button(
+                    onClick = { onGenerateGeminiTts(geminiTtsText, aiLang, geminiVoice, aiCat, geminiClipName) },
+                    enabled = !isGeneratingTts && geminiTtsText.isNotBlank(),
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.accent, contentColor = Color.White),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.minimumInteractiveComponentSize().testTag("gemini_tts_generate_button"),
+                ) {
+                    if (isGeneratingTts) {
+                        CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Synthesizing audio…")
+                    } else {
+                        Icon(Icons.Outlined.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Generate & Save Offline Clip")
+                    }
+                }
+                if (ttsGenState is AiOpState.Error) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(ttsGenState.message, style = MaterialTheme.typography.bodySmall, color = colors.danger)
+                }
             }
         }
 

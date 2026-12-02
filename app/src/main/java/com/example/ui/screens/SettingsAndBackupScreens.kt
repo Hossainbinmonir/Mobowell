@@ -29,6 +29,7 @@ import androidx.compose.material.icons.outlined.CloudDownload
 import androidx.compose.material.icons.outlined.DirectionsRun
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.Psychology
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Upload
 import androidx.compose.material.icons.outlined.Visibility
@@ -439,6 +440,7 @@ private data class MoreMenuItem(
 
 @Composable
 fun MoreHubScreen(
+    onOpenFocus: () -> Unit,
     onOpenSchedule: () -> Unit,
     onOpenMovement: () -> Unit,
     onOpenEyeCare: () -> Unit,
@@ -449,10 +451,11 @@ fun MoreHubScreen(
 ) {
     val colors = LocalDeskWellColors.current
     val items = listOf(
+        MoreMenuItem("Focus & Meeting Mode", "Temporarily hold or mute reminders while focusing", Icons.Outlined.Psychology, "nav_focus", onOpenFocus),
         MoreMenuItem("Schedule", "Work hours, breaks, quiet hours & 24h preview", Icons.Outlined.CalendarMonth, "nav_schedule", onOpenSchedule),
         MoreMenuItem("Movement & Exercises", "Guided desk stretches and movement timers", Icons.Outlined.DirectionsRun, "nav_movement", onOpenMovement),
         MoreMenuItem("Eye Care", "20-20-20 break timer, blink & palming", Icons.Outlined.Visibility, "nav_eyecare", onOpenEyeCare),
-        MoreMenuItem("Voice Studio", "Akib & Rimjhim packs, system TTS & audio library", Icons.Outlined.Mic, "nav_voice", onOpenVoiceStudio),
+        MoreMenuItem("Voice Studio", "Akib & Rimjhim packs, Gemini TTS & audio library", Icons.Outlined.Mic, "nav_voice", onOpenVoiceStudio),
         MoreMenuItem("History & Analytics", "Habit stats, daily chart & CSV export", Icons.Outlined.BarChart, "nav_history", onOpenHistory),
         MoreMenuItem("Settings", "Theme, language, time format & notifications", Icons.Outlined.Settings, "nav_settings", onOpenSettings),
         MoreMenuItem("Backup & Sync", "Export/restore SHA-256 JSON backups", Icons.Outlined.CloudDownload, "nav_backup", onOpenBackup),

@@ -14,12 +14,13 @@ Kotlin · Jetpack Compose · Material 3</p>
 - **Reminders** for water, standing, walking, eye rest (20-20-20), stretching, posture, breathing, short rests, meals and custom categories.
 - **Flexible scheduling**: every N minutes, fixed times, specific dates or once; weekdays; work hours with breaks (including night shifts across midnight); quiet hours; start/end dates; DST-aware wall-clock scheduling.
 - **Interactive popup + voice + notification**: Done, Snooze (custom preset durations), Skip, and Not today actions, with no missed-reminder burst after sleep.
-- **Offline Voice Studio**: bundled ElevenLabs voice packs **Akib (male)** and **Rimjhim (female)** in Bangla and English, Android system Text-to-Speech fallback, and custom audio clip upload via Android's document picker.
+- **Voice Studio & Gemini TTS**: bundled ElevenLabs voice packs **Akib (male)** and **Rimjhim (female)** in Bangla and English, Gemini AI script & natural voice audio synthesis saved offline, Android system Text-to-Speech fallback, and custom audio clip upload via Android's document picker.
+- **AI Wellness Coach (Firebase AI Logic + Gemini)**: smart routine & water-goal insights (suggest-and-confirm only), bilingual Bangla & English wellness chat assistant with read-aloud, and multimodal desk posture & eye-care photo analysis.
 - **Wellness tools**: Water tracker with daily goal, quick presets, undo, and 7-day bar chart; guided Movement & 20-20-20 Eye Care timers; Focus / Meeting mode; Pause controls; History log with CSV export.
 - **Backup & restore**: canonical JSON export/import sealed with a SHA-256 checksum (compatible with DeskWell v1 backups), optional automatic daily local backups, and safety backups prior to restore.
 - **Appearance**: Material 3 light, dark, and system theme modes, 12/24-hour clock format, and English, Bangla, and German reminder messages.
 
-**Privacy.** Everything stays on your device in a local Room database and app-private storage. DeskWell never collects telemetry, requires an account, or uploads personal data.
+**Privacy.** Your schedules, logs, and AI history stay on your device in a local Room database and app-private storage. Only explicit AI Coach, Chat, TTS, or photo check requests send context to Gemini via Firebase AI Logic with App Check protection.
 
 **Health note.** DeskWell is a general wellness and habit tool. It does not diagnose, treat, or prevent any medical condition.
 
@@ -64,7 +65,7 @@ app/src/test/
 
 - **Desktop tray, floating windows & autostart**: replaced by Android system notifications, `AlarmManager`, `WorkManager` heartbeat, and `BOOT_COMPLETED` receiver.
 - **Browser/desktop idle detection**: omitted on Android (requires desktop OS or browser extension APIs).
-- **Cloud sync & Cloud TTS**: not configured; DeskWell remains strictly local-only with offline voice packs and system TTS.
+- **Cloud sync**: user account cloud sync is omitted; use SHA-256 JSON export/import to move backups between devices. AI features use Firebase AI Logic without requiring login or manual API keys.
 
 ## Credits
 

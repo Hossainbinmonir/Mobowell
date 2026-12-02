@@ -20,6 +20,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Psychology
@@ -44,9 +47,14 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.domain.AiCoachSuggestion
+import com.example.domain.AiOpState
+import com.example.domain.AiSuggestionActionKind
+import com.example.domain.AiSuggestionStatus
 import com.example.domain.Brand
 import com.example.domain.CATEGORY_META
 import com.example.domain.Category
+import com.example.domain.Language
 import com.example.domain.ScheduleType
 import com.example.domain.formatCountdown
 import com.example.domain.formatFullDate
@@ -56,6 +64,7 @@ import com.example.domain.localDate
 import com.example.domain.nowIso
 import com.example.domain.summarizeDay
 import com.example.domain.waterProgress
+import com.example.engine.CoachResult
 import com.example.ui.DeskWellUiState
 import com.example.ui.components.DeskWellCard
 import com.example.ui.components.DeskWellProgressBar
@@ -68,10 +77,15 @@ import com.example.ui.theme.LocalDeskWellColors
 @Composable
 fun OverviewScreen(
     uiState: DeskWellUiState,
+    coachState: AiOpState<CoachResult>,
     onPauseResume: () -> Unit,
     onNavigateFocus: () -> Unit,
     onNavigateReminders: () -> Unit,
     onNavigateSchedule: () -> Unit,
+    onNavigateAiCoach: () -> Unit,
+    onRefreshCoach: (Language) -> Unit,
+    onApplySuggestion: (AiCoachSuggestion) -> Unit,
+    onDismissSuggestion: (String) -> Unit,
     onAddWater: (Int) -> Unit,
     onTestVoice: () -> Unit,
     onDismissWelcome: () -> Unit,
@@ -248,6 +262,91 @@ fun OverviewScreen(
                         sub = if (uiState.state.focus != null) "In progress" else "—",
                         modifier = Modifier.weight(1f),
                     )
+                }
+            }
+        }
+
+        item {
+            val topPending = uiState.aiSuggestions.firstOrNull { it.status == AiSuggestionStatus.PENDING }
+            val headline = uiState.aiInsightHeadline
+            val isAnalyzing = coachState is AiOpState.Loading
+            DeskWellCard(
+                title = headline?.headline ?: "AI Wellness Coach",
+                borderColor = colors.accent.copy(alpha = 0.35f),
+                containerColor = colors.accent.copy(alpha = 0.06f),
+                action = {
+                    TextButton(
+                        onClick = onNavigateAiCoach,
+                        modifier = Modifier.testTag("overview_open_ai_coach"),
+                    ) {
+                        Icon(Icons.Outlined.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp), tint = colors.accent)
+                        Spacer(Modifier.width(4.dp))
+                        Text("Open Coach", color = colors.accent)
+                    }
+                },
+            ) {
+                Text(
+                    text = headline?.body
+                        ?: "Analyze your water logs, snoozes, and breaks to get personalized Bangla or English schedule suggestions.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.fgMuted,
+                )
+                if (topPending != null) {
+                    Spacer(Modifier.height(10.dp))
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = colors.surface,
+                        border = BorderStroke(1.dp, colors.line),
+                    ) {
+                        Column(modifier = Modifier.fillMaxWidth().padding(10.dp)) {
+                            Text(topPending.title, style = MaterialTheme.typography.titleSmall, color = colors.fg)
+                            Spacer(Modifier.height(2.dp))
+                            Text(topPending.summary, style = MaterialTheme.typography.labelMedium, color = colors.accent)
+                            Spacer(Modifier.height(4.dp))
+                            Text(topPending.rationale, style = MaterialTheme.typography.bodySmall, color = colors.fgMuted)
+                            Spacer(Modifier.height(8.dp))
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Button(
+                                    onClick = { onApplySuggestion(topPending) },
+                                    colors = ButtonDefaults.buttonColors(containerColor = colors.accent, contentColor = Color.White),
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier.minimumInteractiveComponentSize().testTag("overview_apply_ai_suggestion"),
+                                ) {
+                                    Icon(Icons.Outlined.Check, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(if (topPending.actionKind == AiSuggestionActionKind.GENERAL_TIP) "Got it" else "Apply")
+                                }
+                                OutlinedButton(
+                                    onClick = { onDismissSuggestion(topPending.id) },
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier.minimumInteractiveComponentSize().testTag("overview_dismiss_ai_suggestion"),
+                                ) {
+                                    Icon(Icons.Outlined.Close, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Dismiss")
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedButton(
+                        onClick = {
+                            onRefreshCoach(if (s.language == Language.BN) Language.BN else Language.EN)
+                        },
+                        enabled = !isAnalyzing,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.minimumInteractiveComponentSize().testTag("overview_refresh_ai_coach"),
+                    ) {
+                        Text(if (isAnalyzing) "Analyzing…" else "Get smart insight")
+                    }
+                }
+                if (coachState is AiOpState.Error) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(coachState.message, style = MaterialTheme.typography.bodySmall, color = colors.danger)
                 }
             }
         }

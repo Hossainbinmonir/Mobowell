@@ -6,6 +6,7 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import com.example.data.DeskWellDatabase
 import com.example.data.DeskWellRepository
+import com.example.engine.DeskWellAiService
 import com.example.engine.EngineHeartbeatWorker
 import com.example.engine.ReminderEngine
 import com.example.engine.ReminderNotifications
@@ -29,6 +30,7 @@ class DeskWellApplication : Application() {
         private set
     lateinit var engine: ReminderEngine
         private set
+    val aiService: DeskWellAiService by lazy { DeskWellAiService(this) }
 
     override fun onCreate() {
         super.onCreate()

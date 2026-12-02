@@ -27,6 +27,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Apps
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.CheckCircle
@@ -93,6 +94,7 @@ import com.example.domain.CATEGORY_META
 import com.example.domain.EventAction
 import com.example.domain.nowIso
 import com.example.ui.components.categoryIcon
+import com.example.ui.screens.AiCoachScreen
 import com.example.ui.screens.BackupScreen
 import com.example.ui.screens.EyeCareScreen
 import com.example.ui.screens.FocusScreen
@@ -112,6 +114,7 @@ import kotlinx.serialization.Serializable
 
 @Serializable object OverviewRoute
 @Serializable object RemindersRoute
+@Serializable object AiCoachRoute
 @Serializable object WaterRoute
 @Serializable object FocusRoute
 @Serializable object MoreRoute
@@ -133,13 +136,14 @@ private data class TopTab(
 private val COMPACT_TABS = listOf(
     TopTab(OverviewRoute, "Overview", Icons.Outlined.Dashboard, "tab_overview"),
     TopTab(RemindersRoute, "Reminders", Icons.Outlined.Notifications, "tab_reminders"),
+    TopTab(AiCoachRoute, "AI Coach", Icons.Outlined.AutoAwesome, "tab_ai_coach"),
     TopTab(WaterRoute, "Water", Icons.Outlined.WaterDrop, "tab_water"),
-    TopTab(FocusRoute, "Focus", Icons.Outlined.Psychology, "tab_focus"),
     TopTab(MoreRoute, "More", Icons.Outlined.Apps, "tab_more"),
 )
 
 private val RAIL_ITEMS = listOf(
     TopTab(OverviewRoute, "Overview", Icons.Outlined.Dashboard, "rail_overview"),
+    TopTab(AiCoachRoute, "AI Coach", Icons.Outlined.AutoAwesome, "rail_ai_coach"),
     TopTab(RemindersRoute, "Reminders", Icons.Outlined.Notifications, "rail_reminders"),
     TopTab(ScheduleRoute, "Schedule", Icons.Outlined.CalendarMonth, "rail_schedule"),
     TopTab(WaterRoute, "Water", Icons.Outlined.WaterDrop, "rail_water"),
@@ -163,6 +167,11 @@ fun DeskWellApp(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val toast by viewModel.toast.collectAsStateWithLifecycle()
     val pendingRestore by viewModel.pendingRestore.collectAsStateWithLifecycle()
+    val coachState by viewModel.coachState.collectAsStateWithLifecycle()
+    val chatState by viewModel.chatState.collectAsStateWithLifecycle()
+    val scriptGenState by viewModel.scriptGenState.collectAsStateWithLifecycle()
+    val ttsGenState by viewModel.ttsGenState.collectAsStateWithLifecycle()
+    val postureState by viewModel.postureState.collectAsStateWithLifecycle()
 
     DeskWellTheme(themeMode = uiState.settings.theme) {
         val colors = LocalDeskWellColors.current
@@ -189,7 +198,8 @@ fun DeskWellApp(
         }
 
         val isSecondaryOnCompact = !useRail && (
-            currentDest?.hasRoute(ScheduleRoute::class) == true ||
+            currentDest?.hasRoute(FocusRoute::class) == true ||
+                currentDest?.hasRoute(ScheduleRoute::class) == true ||
                 currentDest?.hasRoute(MovementRoute::class) == true ||
                 currentDest?.hasRoute(EyeCareRoute::class) == true ||
                 currentDest?.hasRoute(VoiceStudioRoute::class) == true ||
@@ -205,6 +215,7 @@ fun DeskWellApp(
             topBar = {
                 if (isSecondaryOnCompact) {
                     val title = when {
+                        currentDest?.hasRoute(FocusRoute::class) == true -> "Focus & Meeting Mode"
                         currentDest?.hasRoute(ScheduleRoute::class) == true -> "Schedule"
                         currentDest?.hasRoute(MovementRoute::class) == true -> "Movement & Exercises"
                         currentDest?.hasRoute(EyeCareRoute::class) == true -> "Eye Care"
@@ -315,6 +326,7 @@ fun DeskWellApp(
                             composable<OverviewRoute> {
                                 OverviewScreen(
                                     uiState = uiState,
+                                    coachState = coachState,
                                     onPauseResume = {
                                         if (uiState.state.pausedUntil != null) {
                                             viewModel.setPause(null, "Resumed")
@@ -325,6 +337,10 @@ fun DeskWellApp(
                                     onNavigateFocus = { navigateTop(FocusRoute) },
                                     onNavigateReminders = { navigateTop(RemindersRoute) },
                                     onNavigateSchedule = { navController.navigate(ScheduleRoute) },
+                                    onNavigateAiCoach = { navigateTop(AiCoachRoute) },
+                                    onRefreshCoach = { lang -> viewModel.refreshCoachInsights(lang) },
+                                    onApplySuggestion = { s -> viewModel.applyCoachSuggestion(s) },
+                                    onDismissSuggestion = { id -> viewModel.dismissCoachSuggestion(id) },
                                     onAddWater = { ml -> viewModel.addWater(ml) },
                                     onTestVoice = { viewModel.testVoice() },
                                     onDismissWelcome = {
@@ -334,6 +350,24 @@ fun DeskWellApp(
                                     onRequestNotificationPermission = onRequestNotificationPermission,
                                 )
                             }
+                            composable<AiCoachRoute> {
+                                AiCoachScreen(
+                                    uiState = uiState,
+                                    coachState = coachState,
+                                    chatState = chatState,
+                                    postureState = postureState,
+                                    onRefreshCoach = { lang -> viewModel.refreshCoachInsights(lang) },
+                                    onApplySuggestion = { s -> viewModel.applyCoachSuggestion(s) },
+                                    onDismissSuggestion = { id -> viewModel.dismissCoachSuggestion(id) },
+                                    onSendChat = { msg, lang -> viewModel.sendAiChatMessage(msg, lang) },
+                                    onClearChat = { viewModel.clearAiChat() },
+                                    onSpeakText = { txt, lang -> viewModel.speakText(txt, lang) },
+                                    onStopVoice = { viewModel.stopVoice() },
+                                    onAnalyzePhoto = { uri, lang, note -> viewModel.analyzeDeskPhoto(uri, lang, note) },
+                                    onEnableRecommendedCategory = { cat -> viewModel.enableOrFocusCategory(cat) },
+                                    onToast = { viewModel.showToast(it) },
+                                )
+                            }
                             composable<RemindersRoute> {
                                 RemindersScreen(
                                     uiState = uiState,
@@ -341,6 +375,7 @@ fun DeskWellApp(
                                     onDuplicateReminder = { r -> viewModel.duplicateReminder(r) },
                                     onDeleteReminder = { id -> viewModel.deleteReminder(id) },
                                     onPreviewPack = { p, c, l, v -> viewModel.previewPack(p, c, l, v) },
+                                    onGenerateAiScripts = { cat, lang -> viewModel.generateReminderScriptsDirect(cat, lang) },
                                 )
                             }
                             composable<WaterRoute> {
@@ -365,6 +400,7 @@ fun DeskWellApp(
                             }
                             composable<MoreRoute> {
                                 MoreHubScreen(
+                                    onOpenFocus = { navController.navigate(FocusRoute) },
                                     onOpenSchedule = { navController.navigate(ScheduleRoute) },
                                     onOpenMovement = { navController.navigate(MovementRoute) },
                                     onOpenEyeCare = { navController.navigate(EyeCareRoute) },
@@ -403,6 +439,8 @@ fun DeskWellApp(
                             composable<VoiceStudioRoute> {
                                 VoiceStudioScreen(
                                     uiState = uiState,
+                                    scriptGenState = scriptGenState,
+                                    ttsGenState = ttsGenState,
                                     onPreviewPack = { p, c, l, v -> viewModel.previewPack(p, c, l, v) },
                                     onPreviewSpeech = { t, l, vn, r, p, v -> viewModel.previewSpeech(t, l, vn, r, p, v) },
                                     onPreviewAudio = { id, v -> viewModel.previewAudioAsset(id, v) },
@@ -413,6 +451,8 @@ fun DeskWellApp(
                                     onDeleteAudio = { id -> viewModel.deleteAudio(id) },
                                     onSaveTemplate = { tpl, msg -> viewModel.saveTemplate(tpl, msg) },
                                     onDeleteTemplate = { id -> viewModel.deleteTemplate(id) },
+                                    onGenerateAiScripts = { cat, lang, tone, topic -> viewModel.generateAiScripts(cat, lang, tone, topic) },
+                                    onGenerateGeminiTts = { txt, lang, v, cat, name -> viewModel.generateAndSaveGeminiTts(txt, lang, v, cat, name) },
                                 )
                             }
                             composable<HistoryRoute> {

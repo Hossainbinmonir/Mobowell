@@ -93,6 +93,44 @@ data class VoiceAssetEntity(
     val fileName: String,
 )
 
+@Entity(tableName = "ai_chat_messages", indices = [Index(value = ["createdAt"])])
+data class AiChatMessageEntity(
+    @PrimaryKey val id: String,
+    val role: String,
+    val text: String,
+    val language: String,
+    val createdAt: String,
+    val isError: Boolean = false,
+)
+
+@Entity(tableName = "ai_coach_suggestions", indices = [Index(value = ["createdAt"])])
+data class AiCoachSuggestionEntity(
+    @PrimaryKey val id: String,
+    val title: String,
+    val summary: String,
+    val rationale: String,
+    val actionKind: String,
+    val targetReminderId: String?,
+    val targetCategory: String?,
+    val proposedIntervalMinutes: Int?,
+    val proposedFixedTime: String?,
+    val proposedWaterGoalMl: Int?,
+    val status: String,
+    val createdAt: String,
+)
+
+@Entity(tableName = "ai_posture_reports", indices = [Index(value = ["createdAt"])])
+data class AiPostureReportEntity(
+    @PrimaryKey val id: String,
+    val summary: String,
+    val score: Int,
+    val findingsJson: String,
+    val fixesJson: String,
+    val recommendedCategory: String?,
+    val recommendedTip: String?,
+    val createdAt: String,
+)
+
 @Dao
 interface DeskWellDao {
     @Query("SELECT json FROM app_config WHERE `key` = :key")
@@ -256,4 +294,34 @@ interface DeskWellDao {
             insertFocusSessions(focus)
         }
     }
+
+    @Query("SELECT * FROM ai_chat_messages ORDER BY createdAt ASC")
+    fun observeAiChatMessages(): Flow<List<AiChatMessageEntity>>
+
+    @Query("SELECT * FROM ai_chat_messages ORDER BY createdAt ASC")
+    suspend fun listAiChatMessages(): List<AiChatMessageEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAiChatMessage(entity: AiChatMessageEntity)
+
+    @Query("DELETE FROM ai_chat_messages")
+    suspend fun clearAiChatMessages()
+
+    @Query("SELECT * FROM ai_coach_suggestions ORDER BY createdAt DESC")
+    fun observeAiCoachSuggestions(): Flow<List<AiCoachSuggestionEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAiCoachSuggestions(entities: List<AiCoachSuggestionEntity>)
+
+    @Query("UPDATE ai_coach_suggestions SET status = :status WHERE id = :id")
+    suspend fun updateAiSuggestionStatus(id: String, status: String)
+
+    @Query("DELETE FROM ai_coach_suggestions WHERE status = 'PENDING'")
+    suspend fun clearPendingAiSuggestions()
+
+    @Query("SELECT * FROM ai_posture_reports ORDER BY createdAt DESC LIMIT 10")
+    fun observeAiPostureReports(): Flow<List<AiPostureReportEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAiPostureReport(entity: AiPostureReportEntity)
 }

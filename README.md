@@ -48,6 +48,8 @@ app/src/test/
 3. Download **`DeskWell-debug-apk`** from the workflow run artifacts to get an installable `app-debug.apk`.
 4. To publish a GitHub Release with attached APKs, push a version tag (e.g. `git tag v0.1.0 && git push origin v0.1.0`) or run the **Release Android APK** workflow manually.
 
+**Optional Firebase AI config on GitHub:** If `app/google-services.json` is not committed in your GitHub repository, the workflow still builds the APK with a placeholder, and you can add `GOOGLE_SERVICES_JSON` (or `GOOGLE_SERVICES_JSON_BASE64`) under **Settings → Secrets and variables → Actions** to enable live Gemini AI features in GitHub-built APKs.
+
 **Optional signed Release APK on GitHub:** Add these repository secrets under **Settings → Secrets and variables → Actions** to automatically sign the release APK (`DeskWell-release-signed.apk`):
 - `SIGNING_KEYSTORE_BASE64` (base64-encoded `.jks`/`.keystore` file)
 - `SIGNING_STORE_PASSWORD`

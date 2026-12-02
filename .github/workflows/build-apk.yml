@@ -28,6 +28,57 @@ jobs:
       - name: Make gradlew executable
         run: chmod +x gradlew
 
+      - name: Prepare debug keystore and Google Services config
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+        run: |
+          set -euo pipefail
+          if [ ! -f debug.keystore ]; then
+            if [ -f debug.keystore.base64 ]; then
+              base64 --decode debug.keystore.base64 > debug.keystore
+            else
+              keytool -genkeypair -v -keystore debug.keystore -storepass android \
+                -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 \
+                -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+            fi
+          fi
+
+          if [ ! -f app/google-services.json ]; then
+            if [ -n "${GOOGLE_SERVICES_JSON_BASE64:-}" ]; then
+              echo "$GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > app/google-services.json
+              echo "Restored app/google-services.json from GOOGLE_SERVICES_JSON_BASE64 secret."
+            elif [ -n "${GOOGLE_SERVICES_JSON:-}" ]; then
+              printf '%s\n' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+              echo "Restored app/google-services.json from GOOGLE_SERVICES_JSON secret."
+            else
+              echo "Note: app/google-services.json not found; using CI build config so APK builds automatically."
+              python3 - <<'PY'
+          import json, pathlib
+          data = {
+              "project_info": {
+                  "project_number": "000000000000",
+                  "project_id": "deskwell-ci-placeholder",
+                  "storage_bucket": "deskwell-ci-placeholder.firebasestorage.app",
+              },
+              "client": [
+                  {
+                      "client_info": {
+                          "mobilesdk_app_id": "1:000000000000:android:0000000000000000000000",
+                          "android_client_info": {"package_name": "com.aistudio.deskwell.k7m2px"},
+                      },
+                      "oauth_client": [],
+                      "api_key": [{"current_key": "AIzaSyCiPlaceholderKey000000000000000000"}],
+                      "services": {"appinvite_service": {"other_platform_oauth_client": []}},
+                  }
+              ],
+              "configuration_version": "1",
+          }
+          pathlib.Path("app/google-services.json").write_text(json.dumps(data, indent=2) + "\n")
+          PY
+            fi
+          fi
+
       - name: Run unit tests
         run: ./gradlew :app:testDebugUnitTest
 

@@ -1,11 +1,59 @@
-<div align="center">
+<p align="center"><img src="assets/brand/icon.png" width="96" alt="DeskWell icon"></p>
 
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
+<h1 align="center">DeskWell for Android</h1>
+<p align="center"><b>Your Personal Desk Wellness Assistant</b><br>
+Free, open-source reminders to drink water, stand up, move, rest your eyes and stretch, with friendly offline voice reminders in Bangla and English.<br>
+Kotlin · Jetpack Compose · Material 3</p>
 
-  <h1>Built with AI Studio</h2>
+<p align="center">Original concept & voice packs by <a href="https://www.linkedin.com/in/mdashikali/"><b>Md Ashik Ali</b></a> · MIT licensed · no account, no ads, no tracking</p>
 
-  <p>The fastest path from prompt to production with Gemini.</p>
+---
 
-  <a href="https://aistudio.google.com/apps">Start building</a>
+## Features
 
-</div>
+- **Reminders** for water, standing, walking, eye rest (20-20-20), stretching, posture, breathing, short rests, meals and custom categories.
+- **Flexible scheduling**: every N minutes, fixed times, specific dates or once; weekdays; work hours with breaks (including night shifts across midnight); quiet hours; start/end dates; DST-aware wall-clock scheduling.
+- **Interactive popup + voice + notification**: Done, Snooze (custom preset durations), Skip, and Not today actions, with no missed-reminder burst after sleep.
+- **Offline Voice Studio**: bundled ElevenLabs voice packs **Akib (male)** and **Rimjhim (female)** in Bangla and English, Android system Text-to-Speech fallback, and custom audio clip upload via Android's document picker.
+- **Wellness tools**: Water tracker with daily goal, quick presets, undo, and 7-day bar chart; guided Movement & 20-20-20 Eye Care timers; Focus / Meeting mode; Pause controls; History log with CSV export.
+- **Backup & restore**: canonical JSON export/import sealed with a SHA-256 checksum (compatible with DeskWell v1 backups), optional automatic daily local backups, and safety backups prior to restore.
+- **Appearance**: Material 3 light, dark, and system theme modes, 12/24-hour clock format, and English, Bangla, and German reminder messages.
+
+**Privacy.** Everything stays on your device in a local Room database and app-private storage. DeskWell never collects telemetry, requires an account, or uploads personal data.
+
+**Health note.** DeskWell is a general wellness and habit tool. It does not diagnose, treat, or prevent any medical condition.
+
+## Android Project Layout
+
+```
+app/src/main/java/com/example/
+  domain/      Pure Kotlin models, defaults, DST-safe scheduler, progress, voice/audio helpers, SHA-256 backup
+  data/        Room database, DAOs, repository, automatic daily backups, CSV export
+  engine/      AlarmManager + WorkManager scheduling engine, MediaPlayer/TTS VoicePlayer, notifications
+  ui/          Jetpack Compose Material 3 theme, adaptive navigation, ViewModel, and all screens
+app/src/main/assets/voices/
+  akib/        Bundled ElevenLabs clips (Bangla & English)
+  rimjhim/     Bundled ElevenLabs clips (Bangla & English)
+app/src/test/
+  SchedulerFixtureTest.kt   Unit tests covering scheduling fixtures, DST, night shifts, audio sniffing, and backups
+```
+
+## Build & Test
+
+- Compile APK: `gradle :app:assembleDebug`
+- Run unit tests: `gradle :app:testDebugUnitTest`
+
+## Limitations & Omissions vs Desktop/Extension
+
+- **Desktop tray, floating windows & autostart**: replaced by Android system notifications, `AlarmManager`, `WorkManager` heartbeat, and `BOOT_COMPLETED` receiver.
+- **Browser/desktop idle detection**: omitted on Android (requires desktop OS or browser extension APIs).
+- **Cloud sync & Cloud TTS**: not configured; DeskWell remains strictly local-only with offline voice packs and system TTS.
+
+## Credits
+
+- Original DeskWell app & Akib voice by **Md Ashik Ali** · [LinkedIn](https://www.linkedin.com/in/mdashikali/)
+- Bundled voices generated with [ElevenLabs](https://elevenlabs.io).
+
+## License
+
+[MIT](LICENSE) © 2026 Md Ashik Ali

@@ -1,0 +1,6 @@
+{
+  "name": "DeskWell",
+  "description": "Your Personal Desk Wellness Assistant — offline reminders for water, movement, eye rest, posture, breathing, focus mode, and bundled voice packs.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

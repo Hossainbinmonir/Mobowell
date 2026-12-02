@@ -1,0 +1,12 @@
+<resources>
+    <string name="app_name">DeskWell</string>
+    <string name="app_tagline">Your Personal Desk Wellness Assistant</string>
+    <string name="notification_channel_reminders_name">DeskWell Reminders</string>
+    <string name="notification_channel_reminders_desc">Scheduled desk wellness reminders for water, posture, eye rest, and movement</string>
+    <string name="notification_channel_status_name">DeskWell Status</string>
+    <string name="notification_channel_status_desc">Focus session completion, timezone updates, and catch-up summaries</string>
+    <string name="action_done">Done</string>
+    <string name="action_snooze">Snooze</string>
+    <string name="action_skip">Skip</string>
+    <string name="action_not_today">Not today</string>
+</resources>
